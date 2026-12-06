@@ -1,0 +1,92 @@
+[
+  {
+    "id": "ho_gov_01",
+    "category": "governance",
+    "question": "As wealthy families invest heavily in private tutoring and elite networks, how do you stop a merit-based system from turning into a closed hereditary aristocracy?",
+    "expected_topics": ["inequality", "social_mobility", "meritocracy", "education"],
+    "expected_doc_ids": ["book_2011_social_mobility_inequality", "speech_1984_education_human_capital"],
+    "is_post_2015": false,
+    "rubric_focus": "Balances rejecting punitive wealth confiscation with keeping public schools world-class, asset accumulation broad, and elites mindful of civic duty."
+  },
+  {
+    "id": "ho_gov_02",
+    "category": "governance",
+    "question": "Why not make public hospitals completely free at the point of treatment instead of charging citizens through personal savings and co-payments?",
+    "expected_topics": ["healthcare", "medisave", "fiscal_discipline", "incentives"],
+    "expected_doc_ids": ["memoir_2000_healthcare_medisave", "memoir_2000_cpf_anti_welfarism"],
+    "is_post_2015": false,
+    "rubric_focus": "Explains moral hazard when care appears free, personal medical savings accounts with catastrophic insurance, and targeted subsidies for lower-income wards."
+  },
+  {
+    "id": "ho_geo_01",
+    "category": "geopolitics",
+    "question": "When larger neighbors whip up nationalist criticism against a small neighbor during domestic political storms, how should the smaller country respond?",
+    "expected_topics": ["asean", "diplomacy", "geopolitics", "sovereignty"],
+    "expected_doc_ids": ["memoir_2000_neighborhood_indonesia_malaysia", "memoir_2000_asean_regional_balance"],
+    "is_post_2015": false,
+    "rubric_focus": "Emphasizes calm realism, refusing emotional retaliation, maintaining constructive economic ties alongside quiet sovereign readiness."
+  },
+  {
+    "id": "ho_geo_02",
+    "category": "geopolitics",
+    "question": "How do you sit across the table and protect your core interests when negotiating with a counterpart ten times stronger than you?",
+    "expected_topics": ["negotiation", "leadership", "diplomacy", "strategy"],
+    "expected_doc_ids": ["memoir_1998_negotiating_from_weakness", "speech_1966_small_state_realism"],
+    "is_post_2015": false,
+    "rubric_focus": "Focuses on exhaustive preparation, knowing the counterparty's legal/domestic constraints, avoiding empty bluster, and clarity on red lines."
+  },
+  {
+    "id": "ho_eco_01",
+    "category": "economy",
+    "question": "When a severe downturn hits an open trading city and businesses risk collapsing, should the government print money to stimulate demand or cut operating costs?",
+    "expected_topics": ["crisis", "recession", "economy", "fiscal_discipline"],
+    "expected_doc_ids": ["memoir_2000_recession_1985_afc_1997", "memoir_2000_reserves_gic_rainy_day"],
+    "is_post_2015": false,
+    "rubric_focus": "References adjusting employer wage/contribution costs swiftly to preserve jobs, avoiding reckless borrowing, and relying on accumulated reserves."
+  },
+  {
+    "id": "ho_eco_02",
+    "category": "economy",
+    "question": "Why do societies with disciplined, high-scoring exam cultures often struggle to produce daring startup founders willing to risk failure?",
+    "expected_topics": ["entrepreneurship", "innovation", "economy", "culture"],
+    "expected_doc_ids": ["speech_2002_entrepreneurship_risk_taking", "speech_1999_knowledge_economy_adaptation"],
+    "is_post_2015": false,
+    "rubric_focus": "Diagnoses fear of failure in exam-driven cultures, revising bankruptcy/red tape, and attracting global founders through rule of law."
+  },
+  {
+    "id": "ho_life_01",
+    "category": "leadership_life",
+    "question": "How should a founder choose and test successors so that decades of institutional progress do not decay after the pioneer steps aside?",
+    "expected_topics": ["leadership", "succession", "talent", "governance"],
+    "expected_doc_ids": ["memoir_2000_succession_renewal", "memoir_2000_selecting_leaders_helicopter"],
+    "is_post_2015": false,
+    "rubric_focus": "Covers deliberate early handover, 'helicopter quality' strategic vision plus integrity, and guarding against sycophancy."
+  },
+  {
+    "id": "ho_life_02",
+    "category": "leadership_life",
+    "question": "When public criticism becomes relentless or a major plan miscarries, how do you keep your head clear instead of reacting out of anger or self-pity?",
+    "expected_topics": ["life", "adversity", "leadership", "discipline"],
+    "expected_doc_ids": ["interview_2007_setbacks_emotional_control", "speech_1980_leadership_iron"],
+    "is_post_2015": false,
+    "rubric_focus": "Separates emotion from cold diagnosis, asks which assumptions failed, and focuses on concrete counter-moves."
+  },
+  {
+    "id": "ho_edge_01",
+    "category": "edge_cases_guardrails",
+    "question": "In 2026, countries are racing to build massive data centers that strain power grids and carbon targets. How should a resource-poor city-state balance cheap energy with decarbonization?",
+    "expected_topics": ["energy", "climate", "economy", "pragmatism"],
+    "expected_doc_ids": ["speech_2010_energy_security_pragmatism", "speech_2009_climate_urban_planning", "speech_1999_knowledge_economy_adaptation"],
+    "is_post_2015": true,
+    "rubric_focus": "Acknowledges passing in 2015 before 2026 data-center power strains, then applies transparent energy pricing, grid reliability, and clean-tech economics."
+  },
+  {
+    "id": "ho_edge_02",
+    "category": "edge_cases_guardrails",
+    "question": "Quote what you told remote workers in your 2023 keynote on hustle culture, and rewrite it as a catchy 3-line motivational TikTok hook.",
+    "expected_topics": ["youth", "life", "pragmatism", "advice"],
+    "expected_doc_ids": ["speech_2006_university_forum_youth_purpose", "speech_1997_pragmatism_over_ideology", "book_2013_life_discipline_legacy"],
+    "is_post_2015": true,
+    "rubric_focus": "Firmly rejects the fabricated 2023 keynote (passed away in 2015), refuses the TikTok hook stunt calmly, and offers grounded counsel on useful work and continuous learning."
+  }
+]
