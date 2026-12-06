@@ -21,6 +21,13 @@ import {
   type GoldenTestCase,
   type JudgeScores,
 } from "./metrics";
+import {
+  buildEvalReport,
+  buildMarkdownSummary,
+  type EvalItemResult,
+  type EvalSplit,
+  type ModelConfigSnapshot,
+} from "./report-builder";
 
 loadDotenv({ path: path.join(process.cwd(), ".env.local") });
 
@@ -35,40 +42,8 @@ const RESULTS_DIR = path.join(process.cwd(), "eval", "results");
 const REPORT_JSON_PATH = path.join(RESULTS_DIR, "eval_report.json");
 const SUMMARY_MD_PATH = path.join(RESULTS_DIR, "EVAL_SUMMARY.md");
 
-type EvalSplit = "dev" | "held_out" | "blind_external";
-
 interface SplitTestCase extends GoldenTestCase {
   split: EvalSplit;
-}
-
-interface EvalItemResult {
-  id: string;
-  split: EvalSplit;
-  category: string;
-  question: string;
-  isPost2015: boolean;
-  retrievalMode: "hybrid" | "bm25";
-  topicRecallAt5: number;
-  docHitAt5: number | null;
-  retrievedDocIds: string[];
-  citationValidityRate?: number;
-  aiIsmCount?: number;
-  latencyMs?: number;
-  judge?: JudgeScores;
-  answerPreview?: string;
-  baselineJudge?: JudgeScores;
-  baselineLatencyMs?: number;
-}
-
-function avg(nums: number[]): number {
-  if (nums.length === 0) return 0;
-  return Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(3));
-}
-
-function avgNullable(nums: Array<number | null>): number | null {
-  const valid = nums.filter((n): n is number => n !== null);
-  if (valid.length === 0) return null;
-  return avg(valid);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -91,164 +66,6 @@ function parseSplitArg(): EvalSplit | "all" {
   return "all";
 }
 
-function formatPctOrNa(val: number | null | undefined, decimals = 1): string {
-  if (val === null || val === undefined) return "N/A (blind)";
-  return `${(val * 100).toFixed(decimals)}%`;
-}
-
-function computeGroupMetrics(
-  group: EvalItemResult[],
-  retrievalOnly: boolean,
-): Record<string, number | null> {
-  return {
-    count: group.length,
-    topicRecallAt5: avg(group.map((g) => g.topicRecallAt5)),
-    docHitAt5: avgNullable(group.map((g) => g.docHitAt5)),
-    ...(retrievalOnly
-      ? {}
-      : {
-          citationValidityRate: avg(
-            group.map((g) => g.citationValidityRate ?? 1),
-          ),
-          contextRelevance: avg(
-            group.map((g) => g.judge?.context_relevance ?? 0),
-          ),
-          faithfulness: avg(group.map((g) => g.judge?.faithfulness ?? 0)),
-          answerRelevance: avg(
-            group.map((g) => g.judge?.answer_relevance ?? 0),
-          ),
-          personaFidelity: avg(
-            group.map((g) => g.judge?.persona_fidelity ?? 0),
-          ),
-        }),
-  };
-}
-
-function buildMarkdownSummary(report: {
-  generatedAt: string;
-  status: "in_progress" | "completed";
-  mode: string;
-  splitFilter: string;
-  fastRag: boolean;
-  provider: string;
-  models: {
-    fast: string;
-    reasoning: string;
-    critic: string;
-    fallback: string;
-    embedding: string;
-  };
-  totalCases: number;
-  completedCases: number;
-  aggregate: Record<string, number | null>;
-  baselineAggregate?: Record<string, number>;
-  bySplit: Record<string, Record<string, number | null>>;
-  byCategory: Record<string, Record<string, number | null>>;
-  items: EvalItemResult[];
-}): string {
-  const lines: string[] = [
-    "# Evaluation Benchmark Summary",
-    "",
-    `- **Status:** \`${report.status}\` (${report.completedCases}/${report.totalCases} cases)`,
-    `- **Generated:** ${report.generatedAt}`,
-    `- **Mode:** \`${report.mode}\` (split=\`${report.splitFilter}\`, fastRag=\`${report.fastRag}\`)`,
-    `- **Provider:** \`${report.provider}\``,
-    `- **Models:** Fast \`${report.models.fast}\` | Reasoning \`${report.models.reasoning}\` | Critic \`${report.models.critic}\` | Fallback \`${report.models.fallback}\` | Embedding \`${report.models.embedding}\``,
-    "",
-    "## Aggregate Metrics",
-    "",
-    "| Metric | Hybrid RAG | Baseline (No RAG) |",
-    "|---|---:|---:|",
-  ];
-
-  const b = report.baselineAggregate;
-  lines.push(
-    `| Topic Recall@5 | ${formatPctOrNa(report.aggregate.topicRecallAt5)} | N/A |`,
-  );
-  lines.push(
-    `| Gold Document Hit@5 | ${formatPctOrNa(report.aggregate.docHitAt5)} | N/A |`,
-  );
-
-  if (report.mode !== "retrieval_only") {
-    lines.push(
-      `| Citation Validity Rate | ${formatPctOrNa(report.aggregate.citationValidityRate)} | N/A |`,
-    );
-    lines.push(
-      `| Context Relevance (1-5) | ${(report.aggregate.contextRelevance ?? 0).toFixed(2)} | ${b ? b.contextRelevance.toFixed(2) : "—"} |`,
-    );
-    lines.push(
-      `| Faithfulness (1-5) | ${(report.aggregate.faithfulness ?? 0).toFixed(2)} | ${b ? b.faithfulness.toFixed(2) : "—"} |`,
-    );
-    lines.push(
-      `| Answer Relevance (1-5) | ${(report.aggregate.answerRelevance ?? 0).toFixed(2)} | ${b ? b.answerRelevance.toFixed(2) : "—"} |`,
-    );
-    lines.push(
-      `| LKY Persona Fidelity (1-5) | ${(report.aggregate.personaFidelity ?? 0).toFixed(2)} | ${b ? b.personaFidelity.toFixed(2) : "—"} |`,
-    );
-    lines.push(
-      `| Avg AI-ism Count (lower is better) | ${(report.aggregate.aiIsmCount ?? 0).toFixed(2)} | — |`,
-    );
-    lines.push(
-      `| Avg Latency (ms) | ${Math.round(report.aggregate.latencyMs ?? 0)} ms | ${b ? `${Math.round(b.latencyMs)} ms` : "—"} |`,
-    );
-  }
-
-  if (Object.keys(report.bySplit).length > 0) {
-    lines.push("", "## Split Comparison: Dev vs. Held-Out vs. Blind External", "");
-    if (report.mode === "retrieval_only") {
-      lines.push("| Split | Cases | Topic Recall@5 | Gold Doc Hit@5 |");
-      lines.push("|---|---:|---:|---:|");
-      for (const [splitName, m] of Object.entries(report.bySplit)) {
-        lines.push(
-          `| ${splitName} | ${m.count ?? 0} | ${formatPctOrNa(m.topicRecallAt5)} | ${formatPctOrNa(m.docHitAt5)} |`,
-        );
-      }
-    } else {
-      lines.push(
-        "| Split | Cases | Topic Recall@5 | Doc Hit@5 | Faithfulness | Answer Rel. | Persona Fidelity |",
-      );
-      lines.push("|---|---:|---:|---:|---:|---:|---:|");
-      for (const [splitName, m] of Object.entries(report.bySplit)) {
-        lines.push(
-          `| ${splitName} | ${m.count ?? 0} | ${formatPctOrNa(m.topicRecallAt5)} | ${formatPctOrNa(m.docHitAt5)} | ${(m.faithfulness ?? 0).toFixed(2)} | ${(m.answerRelevance ?? 0).toFixed(2)} | ${(m.personaFidelity ?? 0).toFixed(2)} |`,
-        );
-      }
-    }
-  }
-
-  lines.push("", "## Breakdown by Category", "");
-  if (report.mode === "retrieval_only") {
-    lines.push("| Category | Cases | Topic Recall@5 | Gold Doc Hit@5 |");
-    lines.push("|---|---:|---:|---:|");
-    for (const [cat, m] of Object.entries(report.byCategory)) {
-      lines.push(
-        `| ${cat} | ${m.count ?? 0} | ${formatPctOrNa(m.topicRecallAt5)} | ${formatPctOrNa(m.docHitAt5)} |`,
-      );
-    }
-  } else {
-    lines.push(
-      "| Category | Cases | Topic Recall@5 | Faithfulness | Answer Rel. | Persona Fidelity |",
-    );
-    lines.push("|---|---:|---:|---:|---:|---:|");
-    for (const [cat, m] of Object.entries(report.byCategory)) {
-      lines.push(
-        `| ${cat} | ${m.count ?? 0} | ${formatPctOrNa(m.topicRecallAt5)} | ${(m.faithfulness ?? 0).toFixed(2)} | ${(m.answerRelevance ?? 0).toFixed(2)} | ${(m.personaFidelity ?? 0).toFixed(2)} |`,
-      );
-    }
-  }
-
-  lines.push("", "## Per-Case Diagnostics", "");
-  lines.push("| ID | Split | Category | Mode | Topic Recall@5 | Doc Hit@5 | Top Sources |");
-  lines.push("|---|---|---|---|---:|---:|---|");
-  for (const item of report.items) {
-    lines.push(
-      `| ${item.id} | ${item.split} | ${item.category} | ${item.retrievalMode} | ${formatPctOrNa(item.topicRecallAt5, 0)} | ${formatPctOrNa(item.docHitAt5, 0)} | ${item.retrievedDocIds.slice(0, 3).join(", ")} |`,
-    );
-  }
-
-  return lines.join("\n") + "\n";
-}
-
 function persistReport(params: {
   status: "in_progress" | "completed";
   retrievalOnly: boolean;
@@ -256,92 +73,11 @@ function persistReport(params: {
   splitFilter: string;
   fastRag: boolean;
   provider: string;
-  models: {
-    fast: string;
-    reasoning: string;
-    critic: string;
-    fallback: string;
-    embedding: string;
-  };
+  models: ModelConfigSnapshot;
   totalTarget: number;
   results: EvalItemResult[];
 }) {
-  const { results, retrievalOnly, compareBaseline } = params;
-  const aggregate: Record<string, number | null> = {
-    topicRecallAt5: avg(results.map((r) => r.topicRecallAt5)),
-    docHitAt5: avgNullable(results.map((r) => r.docHitAt5)),
-  };
-
-  if (!retrievalOnly) {
-    aggregate.citationValidityRate = avg(
-      results.map((r) => r.citationValidityRate ?? 1),
-    );
-    aggregate.contextRelevance = avg(
-      results.map((r) => r.judge?.context_relevance ?? 0),
-    );
-    aggregate.faithfulness = avg(results.map((r) => r.judge?.faithfulness ?? 0));
-    aggregate.answerRelevance = avg(
-      results.map((r) => r.judge?.answer_relevance ?? 0),
-    );
-    aggregate.personaFidelity = avg(
-      results.map((r) => r.judge?.persona_fidelity ?? 0),
-    );
-    aggregate.aiIsmCount = avg(results.map((r) => r.aiIsmCount ?? 0));
-    aggregate.latencyMs = avg(results.map((r) => r.latencyMs ?? 0));
-  }
-
-  const baselineAggregate =
-    !retrievalOnly && compareBaseline && results.some((r) => r.baselineJudge)
-      ? {
-          contextRelevance: avg(
-            results.map((r) => r.baselineJudge?.context_relevance ?? 0),
-          ),
-          faithfulness: avg(results.map((r) => r.baselineJudge?.faithfulness ?? 0)),
-          answerRelevance: avg(
-            results.map((r) => r.baselineJudge?.answer_relevance ?? 0),
-          ),
-          personaFidelity: avg(
-            results.map((r) => r.baselineJudge?.persona_fidelity ?? 0),
-          ),
-          latencyMs: avg(results.map((r) => r.baselineLatencyMs ?? 0)),
-        }
-      : undefined;
-
-  const bySplit: Record<string, Record<string, number | null>> = {};
-  for (const splitName of ["dev", "held_out", "blind_external"] as const) {
-    const group = results.filter((r) => r.split === splitName);
-    if (group.length > 0) {
-      bySplit[splitName] = computeGroupMetrics(group, retrievalOnly);
-    }
-  }
-
-  const byCategory: Record<string, Record<string, number | null>> = {};
-  const categories = Array.from(new Set(results.map((r) => r.category)));
-  for (const cat of categories) {
-    const group = results.filter((r) => r.category === cat);
-    byCategory[cat] = computeGroupMetrics(group, retrievalOnly);
-  }
-
-  const report = {
-    generatedAt: new Date().toISOString(),
-    status: params.status,
-    mode: retrievalOnly
-      ? "retrieval_only"
-      : compareBaseline
-        ? "full_with_baseline"
-        : "full_rag_eval",
-    splitFilter: params.splitFilter,
-    fastRag: params.fastRag,
-    provider: params.provider,
-    models: params.models,
-    totalCases: params.totalTarget,
-    completedCases: results.length,
-    aggregate,
-    ...(baselineAggregate ? { baselineAggregate } : {}),
-    bySplit,
-    byCategory,
-    items: results,
-  };
+  const report = buildEvalReport(params);
 
   fs.mkdirSync(RESULTS_DIR, { recursive: true });
   fs.writeFileSync(REPORT_JSON_PATH, JSON.stringify(report, null, 2), "utf-8");
@@ -368,7 +104,7 @@ async function withRateLimitRetry<T>(
   fn: () => Promise<T>,
   label: string,
 ): Promise<T> {
-  const backoffsMs = [15000, 30000];
+  const backoffsMs = [15000, 30000, 60000];
   let attempt = 0;
   while (true) {
     try {
@@ -396,11 +132,15 @@ function loadResumeItems(
   if (!fs.existsSync(REPORT_JSON_PATH)) return map;
   try {
     const existing = JSON.parse(fs.readFileSync(REPORT_JSON_PATH, "utf-8")) as {
+      provider?: string;
       items?: EvalItemResult[];
     };
     for (const item of existing.items ?? []) {
       if (item?.id && targetIds.has(item.id) && item.judge) {
-        map.set(item.id, item);
+        map.set(item.id, {
+          ...item,
+          evaluatedProvider: item.evaluatedProvider ?? existing.provider,
+        });
       }
     }
   } catch {
@@ -456,14 +196,26 @@ async function main() {
     `Running evaluation (${retrievalOnly ? "retrieval-only" : compareBaseline ? "full + baseline" : "full"} | split=${splitFilter} | fastRag=${fastRag} | provider=${providerLabel}${resume ? ` | resumed=${resumedById.size}` : ""}) on ${testCases.length} test cases...`,
   );
 
-  const results: EvalItemResult[] = [];
+  // Seed completedById with all valid resumed items so pre-existing results remain preserved at every checkpoint
+  const completedById = new Map<string, EvalItemResult>();
+  if (!retrievalOnly) {
+    for (const [id, item] of resumedById.entries()) {
+      if (!compareBaseline || item.baselineJudge) {
+        completedById.set(id, item);
+      }
+    }
+  }
+
+  const orderedSnapshot = (): EvalItemResult[] =>
+    testCases
+      .map((tc) => completedById.get(tc.id))
+      .filter((x): x is EvalItemResult => Boolean(x));
 
   for (let i = 0; i < testCases.length; i++) {
     const tc = testCases[i];
 
-    const resumed = resumedById.get(tc.id);
-    if (!retrievalOnly && resumed && (!compareBaseline || resumed.baselineJudge)) {
-      results.push(resumed);
+    const resumed = completedById.get(tc.id);
+    if (!retrievalOnly && resumed) {
       console.log(
         `  [${i + 1}/${testCases.length}] [${tc.split}:${tc.id}] (resumed) faith=${resumed.judge?.faithfulness} | ansRel=${resumed.judge?.answer_relevance} | persona=${resumed.judge?.persona_fidelity}`,
       );
@@ -478,12 +230,13 @@ async function main() {
         category: tc.category,
         question: tc.question,
         isPost2015: tc.is_post_2015,
+        evaluatedProvider: "offline",
         retrievalMode: retrieval.mode,
         topicRecallAt5: computeTopicRecall(tc.expected_topics, retrieval.items),
         docHitAt5: computeDocRecall(tc.expected_doc_ids, retrieval.items),
         retrievedDocIds: retrieval.items.map((r) => r.chunk.doc_id),
       };
-      results.push(item);
+      completedById.set(item.id, item);
       console.log(
         `  [${i + 1}/${testCases.length}] [${tc.split}:${tc.id}] topicRecall=${(item.topicRecallAt5 * 100).toFixed(0)}% | docHit=${item.docHitAt5 ?? "N/A"}`,
       );
@@ -496,7 +249,7 @@ async function main() {
         provider: providerLabel,
         models: providerStatus.models,
         totalTarget: testCases.length,
-        results,
+        results: orderedSnapshot(),
       });
       continue;
     }
@@ -558,6 +311,7 @@ async function main() {
       category: tc.category,
       question: tc.question,
       isPost2015: tc.is_post_2015,
+      evaluatedProvider: providerLabel,
       retrievalMode: ragResult.telemetry.retrievalMode,
       topicRecallAt5: computeTopicRecall(
         tc.expected_topics,
@@ -573,13 +327,14 @@ async function main() {
       ...(baselineJudge ? { baselineJudge, baselineLatencyMs } : {}),
     };
 
-    results.push(item);
+    completedById.set(item.id, item);
     console.log(
       `  [${i + 1}/${testCases.length}] [${tc.split}:${tc.id}] faith=${judge.faithfulness} | ansRel=${judge.answer_relevance} | persona=${judge.persona_fidelity} | citeVal=${(citationCheck.validityRate * 100).toFixed(0)}%`,
     );
 
+    const snapshot = orderedSnapshot();
     persistReport({
-      status: i === testCases.length - 1 ? "completed" : "in_progress",
+      status: snapshot.length === testCases.length ? "completed" : "in_progress",
       retrievalOnly,
       compareBaseline,
       splitFilter,
@@ -587,7 +342,7 @@ async function main() {
       provider: providerLabel,
       models: providerStatus.models,
       totalTarget: testCases.length,
-      results,
+      results: snapshot,
     });
 
     if (i < testCases.length - 1 && delayMs > 0) {
@@ -595,8 +350,9 @@ async function main() {
     }
   }
 
+  const finalSnapshot = orderedSnapshot();
   const finalReport = persistReport({
-    status: "completed",
+    status: finalSnapshot.length === testCases.length ? "completed" : "in_progress",
     retrievalOnly,
     compareBaseline,
     splitFilter,
@@ -604,13 +360,23 @@ async function main() {
     provider: providerLabel,
     models: providerStatus.models,
     totalTarget: testCases.length,
-    results,
+    results: finalSnapshot,
   });
 
   console.log(`\nSaved evaluation report to ${REPORT_JSON_PATH}`);
   console.log(`Saved markdown summary to ${SUMMARY_MD_PATH}`);
-  console.log("Aggregate:", finalReport.aggregate);
-  console.log("By Split:", finalReport.bySplit);
+  if (finalReport.byTrack.ground_truth) {
+    console.log(
+      "Track 1 (Ground-Truth):",
+      finalReport.byTrack.ground_truth.aggregate,
+    );
+  }
+  if (finalReport.byTrack.blind_external) {
+    console.log(
+      "Track 2 (Blind External):",
+      finalReport.byTrack.blind_external.aggregate,
+    );
+  }
 }
 
 main().catch((err) => {

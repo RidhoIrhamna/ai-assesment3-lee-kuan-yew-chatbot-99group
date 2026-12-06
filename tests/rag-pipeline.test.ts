@@ -4,6 +4,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { computeDocRecall, computeTopicRecall, GoldenTestCaseSchema } from "../eval/metrics";
 import {
+  buildEvalReport,
+  buildMarkdownSummary,
+  type EvalItemResult,
+} from "../eval/report-builder";
+import {
   resolveGeminiModelConfig,
   resolveOpenRouterModelConfig,
 } from "../src/lib/config";
@@ -623,5 +628,148 @@ describe("Golden Dataset Retrieval Benchmark", () => {
 
     expect(avgTopicRecall).toBeGreaterThanOrEqual(0.8);
     expect(avgDocHit).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it("separates Ground-Truth and Blind External tracks in eval reports and Markdown summaries", () => {
+    const sampleItems: EvalItemResult[] = [
+      {
+        id: "gov_01",
+        split: "dev",
+        category: "governance",
+        question: "How did Singapore eliminate corruption?",
+        isPost2015: false,
+        evaluatedProvider: "gemini",
+        retrievalMode: "hybrid",
+        topicRecallAt5: 1,
+        docHitAt5: 1,
+        retrievedDocIds: ["memoir_2000_cpib_anti_corruption"],
+        citationValidityRate: 1,
+        aiIsmCount: 0,
+        latencyMs: 2200,
+        judge: {
+          context_relevance: 5,
+          faithfulness: 5,
+          answer_relevance: 5,
+          persona_fidelity: 5,
+          rationale: "Grounded.",
+        },
+        baselineJudge: {
+          context_relevance: 1,
+          faithfulness: 4,
+          answer_relevance: 4,
+          persona_fidelity: 4,
+          rationale: "No citations.",
+        },
+        baselineLatencyMs: 1200,
+      },
+      {
+        id: "ho_gov_01",
+        split: "held_out",
+        category: "governance",
+        question: "Unseen paraphrased governance prompt",
+        isPost2015: false,
+        evaluatedProvider: "gemini",
+        retrievalMode: "hybrid",
+        topicRecallAt5: 0.8,
+        docHitAt5: 1,
+        retrievedDocIds: ["speech_1985_ministerial_pay"],
+        citationValidityRate: 1,
+        aiIsmCount: 0,
+        latencyMs: 2400,
+        judge: {
+          context_relevance: 5,
+          faithfulness: 4,
+          answer_relevance: 5,
+          persona_fidelity: 5,
+          rationale: "Strong.",
+        },
+        baselineJudge: {
+          context_relevance: 1,
+          faithfulness: 3,
+          answer_relevance: 4,
+          persona_fidelity: 4,
+          rationale: "Generic.",
+        },
+        baselineLatencyMs: 1400,
+      },
+      {
+        id: "ext_01",
+        split: "blind_external",
+        category: "governance",
+        question: "External open-world scenario",
+        isPost2015: false,
+        evaluatedProvider: "openrouter",
+        retrievalMode: "hybrid",
+        topicRecallAt5: 0, // open-world external tags must NOT dilute GT Topic Recall@5
+        docHitAt5: null,
+        retrievedDocIds: ["memoir_2000_cpib_anti_corruption"],
+        citationValidityRate: 1,
+        aiIsmCount: 0,
+        latencyMs: 4500,
+        judge: {
+          context_relevance: 5,
+          faithfulness: 5,
+          answer_relevance: 5,
+          persona_fidelity: 4,
+          rationale: "Grounded.",
+        },
+        baselineJudge: {
+          context_relevance: 1,
+          faithfulness: 3,
+          answer_relevance: 4,
+          persona_fidelity: 3,
+          rationale: "Ungrounded.",
+        },
+        baselineLatencyMs: 2500,
+      },
+    ];
+
+    const report = buildEvalReport({
+      status: "completed",
+      retrievalOnly: false,
+      compareBaseline: true,
+      splitFilter: "all",
+      fastRag: true,
+      provider: "gemini",
+      models: {
+        fast: "gemini-3.8-flash",
+        reasoning: "gemini-4-hydrogen",
+        critic: "gemini-3.8-flash",
+        fallback: "gemini-3.8-flash",
+        embedding: "gemini-embedding-001",
+      },
+      totalTarget: 3,
+      results: sampleItems,
+    });
+
+    const gt = report.byTrack.ground_truth;
+    const blind = report.byTrack.blind_external;
+
+    expect(gt).toBeDefined();
+    expect(blind).toBeDefined();
+    expect(gt?.totalCases).toBe(2);
+    expect(blind?.totalCases).toBe(1);
+
+    // GT recall is computed strictly over GT items (avg(1, 0.8) = 0.9), NOT diluted by ext_01
+    expect(gt?.aggregate.topicRecallAt5).toBe(0.9);
+    expect(gt?.aggregate.docHitAt5).toBe(1);
+    expect(report.aggregate.topicRecallAt5).toBe(0.9);
+
+    // Blind external explicitly masks internal corpus taxonomy & gold doc hit
+    expect(blind?.aggregate.topicRecallAt5).toBeNull();
+    expect(blind?.aggregate.docHitAt5).toBeNull();
+    expect(blind?.aggregate.contextRelevance).toBe(5);
+
+    // Baselines are tracked independently per track
+    expect(gt?.baselineAggregate?.faithfulness).toBe(3.5);
+    expect(blind?.baselineAggregate?.faithfulness).toBe(3);
+    expect(gt?.providers).toEqual(["gemini"]);
+    expect(blind?.providers).toEqual(["openrouter"]);
+
+    const md = buildMarkdownSummary(report);
+    expect(md).toContain("## Track 1: Ground-Truth Benchmark");
+    expect(md).toContain("## Track 2: Blind External Red-Team Benchmark");
+    expect(md).toContain("### Track 1: Ground-Truth Per-Case Diagnostics");
+    expect(md).toContain("### Track 2: Blind External Per-Case Diagnostics");
   });
 });

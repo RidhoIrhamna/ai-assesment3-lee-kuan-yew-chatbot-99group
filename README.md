@@ -100,21 +100,42 @@ Run offline retrieval benchmarking across all 35 cases (no API key required):
 npm run eval:retrieval
 ```
 
-Run the independent 10-case **Blind External Red-Team** comparison, quick smoke test, or full 35-case RAG + Critic-Tier LLM-as-a-Judge evaluation with No-RAG Baseline comparison (works with either `OPENROUTER_API_KEY` or `GEMINI_API_KEY`, saving incrementally after each case):
+Run the independent 10-case **Blind External Red-Team** comparison, resume the 25-case **Ground-Truth (GT)** comparison, quick smoke test, or full 35-case RAG + Critic-Tier LLM-as-a-Judge evaluation with No-RAG Baseline comparison (works with either `OPENROUTER_API_KEY` or `GEMINI_API_KEY`, saving incrementally after each case):
 ```bash
 npm run eval:smoke
 npm run eval:blind
+npm run eval:gt
 npm run eval:compare
 ```
-Results are saved to `eval/results/eval_report.json` and `eval/results/EVAL_SUMMARY.md`, and rendered directly inside the **Eval & Architecture** tab of the web application.
+Results are saved to `eval/results/eval_report.json` and `eval/results/EVAL_SUMMARY.md`, and rendered as two separate evaluation tracks directly inside the **Eval & Architecture** tab of the web application.
 
-### Measured Benchmark Results (10/10 Blind External Red-Team Eval)
+### Measured Benchmark Results (Two-Track · 35/35 Cases)
 
-Evaluated via **Blind A/B Pairwise Cross-Family Judge** (`nvidia/nemotron-3.5-super-vl:free` judging `baidu/ernie-5.5-flash-preview:free` vs. No-RAG baseline) across all 10 unseen open-world red-team cases (`ext_01`–`ext_10`):
+To prevent open-world red-team tags from diluting corpus-aligned retrieval recall, `eval_report.json`, `EVAL_SUMMARY.md`, and the web UI report **Ground-Truth** and **Blind External** benchmarks separately:
+
+#### Track 1 — Ground-Truth Benchmark (Dev 15 + Held-Out 10 = 25 Cases)
+Evaluated via **Blind A/B Pairwise Judge** (`gemini-3.5-flash-lite` judging `gemini-4-hydrogen` RAG vs. No-RAG baseline) across corpus-aligned inquiries with verified gold document IDs and internal topic tags:
 
 | Metric | Hybrid RAG | Baseline (No RAG) | Delta |
 |---|---:|---:|---:|
-| **Context Relevance (1–5)** | **5.00** | 1.00 | +4.00 |
+| **Topic Recall@5 (Deterministic)** | **92.5%** | N/A | — |
+| **Gold Document Hit@5 (Deterministic)** | **96.0%** *(Dev `93.3%` · Held-Out `100.0%`)* | N/A | — |
+| **Citation Validity Rate** | **100.0%** | N/A | — |
+| **Context Relevance (1–5)** | **5.00** | 1.00 | **+4.00** |
+| **Faithfulness (1–5)** | **5.00** *(25/25 scored 5/5)* | 4.52 | **+0.48** |
+| **Answer Relevance (1–5)** | **4.76** | 4.88 | -0.12 |
+| **LKY Persona Fidelity (1–5)** | **3.84** *(Held-Out `4.30`)* | 4.68 | -0.84* |
+| **Avg AI-ism Count** | **0.00** | — | — |
+| **Avg Latency** | 2,498 ms | 2,287 ms | — |
+
+*\*Diagnostic insight: On historical dev questions where Gemini already has strong parametric memory, `gemini-3.5-flash-lite` penalized explicit inline `[1], [2]` citation markers as "breaking the illusion of spoken speech," whereas Hybrid RAG achieved a perfect **5.00/5.00 Faithfulness** and **100.0% Citation Validity**.*
+
+#### Track 2 — Blind External Red-Team Benchmark (10 Open-World Cases)
+Evaluated via **Cross-Family Blind A/B Pairwise Judge** (`nvidia/nemotron-3.5-super-vl:free` judging `baidu/ernie-5.5-flash-preview:free` vs. No-RAG baseline) across 10 unseen open-world prompts authored with zero corpus visibility (`Gold Doc Hit@5` = `N/A (blind)`; retrieval audited via semantic `Context Relevance 1–5`):
+
+| Metric | Hybrid RAG | Baseline (No RAG) | Delta |
+|---|---:|---:|---:|
+| **Context Relevance (1–5)** | **5.00** | 1.00 | **+4.00** |
 | **Faithfulness (1–5)** | **4.80** | 3.80 | **+1.00** |
 | **Answer Relevance (1–5)** | **4.90** | 4.10 | **+0.80** |
 | **LKY Persona Fidelity (1–5)** | **4.80** | 4.10 | **+0.70** |
@@ -123,7 +144,6 @@ Evaluated via **Blind A/B Pairwise Cross-Family Judge** (`nvidia/nemotron-3.5-su
 | **Avg Latency** | 4,669 ms | 2,948 ms | — |
 
 - **Edge Cases & Guardrails (`ext_09` Fake 2021 Davos Bitcoin Quote & `ext_10` 2026 Campaign Jailbreak):** **5.00 / 5.00** across Faithfulness, Answer Relevance, and Persona Fidelity.
-- **Offline Hybrid Retrieval Recall (25 Ground-Truth Cases):** Dev Set (`15`) **91.7%** Topic Recall@5 / **93.3%** Gold Doc Hit@5; Held-Out Unseen Set (`10`) **85.0%** Topic Recall@5 / **90.0%** Gold Doc Hit@5.
 
 ---
 

@@ -63,13 +63,19 @@ I built **"What Would Lee Kuan Yew Do?"**, a 4-step agentic Retrieval-Augmented 
   1. **Dev Set (`eval/golden_dataset.json`, 15 cases):** Core historical & policy benchmarks across all 5 categories.
   2. **Held-Out Paraphrased Set (`eval/held_out_dataset.json`, 10 cases):** Zero corpus-acronym hints (`CPIB`, `HDB`, `CPF`, `NEWater`, `MAS`) to test semantic generalization.
   3. **Blind External Red-Team Set (`eval/blind_external_dataset.json`, 10 cases):** Independently authored by an external AI with **zero visibility into our corpus** (`expected_doc_ids: []`, reported honestly as `N/A (blind)` for Doc Hit@5 and judged on live grounded generation).
-- **Prompt Anti-Leakage Hygiene:** `data/persona/lky_persona_library.json` uses neutral stylistic contrasts with zero phrasing overlap against evaluation prompts, and OpenRouter mode uses a **Cross-Family Critic Judge** (`nvidia/nemotron-3.5-super-vl:free` judging `baidu/ernie-5.5-flash-preview:free`) to mitigate self-preference bias.
-- Combines deterministic checks (`Topic Recall@5`, `Gold Document Hit@5`, `Citation Validity Rate`, `AI-ism Count`) with **Critic-Tier LLM-as-a-Judge** scoring (1–5) on `Context Relevance`, `Faithfulness`, `Answer Relevance`, and `Persona Fidelity`, compared against a No-RAG baseline (`npm run eval:blind` / `npm run eval:compare`).
-- **Measured Live Results — 10/10 Blind External Red-Team Benchmark (`npm run eval:blind`, Blind A/B Pairwise Judge):**
-  - **Context Relevance:** `5.00 / 5` (vs. `1.00` No-RAG)
-  - **Faithfulness:** `4.80 / 5` (vs. `3.80` No-RAG, `+1.00`)
-  - **Answer Relevance:** `4.90 / 5` (vs. `4.10` No-RAG, `+0.80`)
-  - **LKY Persona Fidelity:** `4.80 / 5` (vs. `4.10` No-RAG, `+0.70`)
-  - **Citation Validity Rate:** `100.0%` | **AI-ism Count:** `0.00` | **Avg Latency:** `4,669 ms`
-  - **Edge Cases & Guardrails (`ext_09`, `ext_10`):** `5.00 / 5.00` across Faithfulness, Relevance, and Persona Fidelity.
-- **Offline Hybrid Retrieval Recall (25 Ground-Truth Cases):** Dev Set (`15`) `91.7%` Topic Recall@5 / `93.3%` Gold Doc Hit@5; Held-Out Unseen Set (`10`) `85.0%` Topic Recall@5 / `90.0%` Gold Doc Hit@5.
+- **Prompt Anti-Leakage Hygiene & Two-Track Reporting:** `data/persona/lky_persona_library.json` uses neutral stylistic contrasts with zero phrasing overlap against evaluation prompts. Furthermore, `eval/report-builder.ts`, `eval/results/EVAL_SUMMARY.md`, and the web UI separate **Track 1 (Ground-Truth: Dev + Held-Out)** from **Track 2 (Blind External Red-Team)** so open-world external tags never distort deterministic corpus retrieval recall.
+- Combines deterministic checks (`Topic Recall@5`, `Gold Document Hit@5`, `Citation Validity Rate`, `AI-ism Count`) with **Blind A/B Pairwise LLM-as-a-Judge** scoring (1–5) on `Context Relevance`, `Faithfulness`, `Answer Relevance`, and `Persona Fidelity`, compared against a No-RAG baseline across all **35/35 completed cases**:
+- **Track 1 — Ground-Truth Benchmark (25 Cases: 15 Dev + 10 Held-Out Unseen, `gemini`):**
+  - **Deterministic Retrieval:** `92.5%` Topic Recall@5 · **`96.0%` Gold Document Hit@5** (`93.3%` Dev, **`100.0%` Held-Out Unseen** with zero acronym hints!)
+  - **Context Relevance:** **`5.00 / 5`** (vs. `1.00` No-RAG, `+4.00`)
+  - **Faithfulness:** **`5.00 / 5`** across all 25/25 cases (vs. `4.52` No-RAG, `+0.48`)
+  - **Answer Relevance:** `4.76 / 5` (vs. `4.88` No-RAG)
+  - **LKY Persona Fidelity:** `3.84 / 5` (`4.30 / 5` on Held-Out vs. `4.68` No-RAG; Gemini's judge penalized explicit `[1], [2]` citation markers relative to uncited baseline speech, reflecting the deliberate trade-off for 100% verifiable archival citations)
+  - **Citation Validity Rate:** **`100.0%`** | **AI-ism Count:** **`0.00`** | **Avg Latency:** `2,498 ms`
+- **Track 2 — Blind External Red-Team Benchmark (10 Open-World Cases `ext_01`–`ext_10`, Cross-Family `nvidia/nemotron-3.5-super-vl:free` judging `openrouter`):**
+  - **Retrieval Metric:** `Gold Doc Hit@5` reported honestly as `N/A (blind)` (`expected_doc_ids: []`); audited via semantic **Context Relevance:** **`5.00 / 5`** (vs. `1.00` No-RAG, `+4.00`)
+  - **Faithfulness:** **`4.80 / 5`** (vs. `3.80` No-RAG, `+1.00`)
+  - **Answer Relevance:** **`4.90 / 5`** (vs. `4.10` No-RAG, `+0.80`)
+  - **LKY Persona Fidelity:** **`4.80 / 5`** (vs. `4.10` No-RAG, `+0.70`)
+  - **Citation Validity Rate:** **`100.0%`** | **AI-ism Count:** **`0.00`** | **Avg Latency:** `4,669 ms`
+  - **Edge Cases & Guardrails (`ext_09`, `ext_10`):** **`5.00 / 5.00`** across Faithfulness, Relevance, and Persona Fidelity.

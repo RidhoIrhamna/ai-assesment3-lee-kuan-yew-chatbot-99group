@@ -17,6 +17,8 @@
     "eval:compare": "tsx eval/run-eval.ts --compare-baseline --fast-rag",
     "eval:blind": "tsx eval/run-eval.ts --split blind_external --compare-baseline --fast-rag",
     "eval:blind:resume": "tsx eval/run-eval.ts --split blind_external --compare-baseline --fast-rag --resume",
+    "eval:gt": "tsx eval/run-eval.ts --split all --compare-baseline --fast-rag --resume --provider gemini --delay-ms 1500",
+    "eval:full:resume": "tsx eval/run-eval.ts --split all --compare-baseline --fast-rag --resume",
     "eval:retrieval": "tsx eval/run-eval.ts --retrieval-only"
   },
   "dependencies": {
