@@ -1,5 +1,7 @@
 # ai-assesment3-lee-kuan-yew-chatbot-99group
 
+**Live Demo:** https://ai-assesment3-lee-kuan-yew-chatbot-99group.netlify.app/
+
 An archival 4-Step Agentic Retrieval-Augmented Generation (RAG) chatbot and automated evaluation suite built for **Section 3 ("What Would Lee Kuan Yew Do?") of the 99 Group AI Aptitude Challenge**. Users can inquire across governance, geopolitics, economics, leadership, and modern dilemmas, receiving responses written in Lee Kuan Yew's pragmatic voice—grounded with verifiable inline citations to his 1959–2013 speeches, parliamentary debates, interviews, and memoirs.
 
 ---
@@ -62,37 +64,6 @@ sequenceDiagram
 
 ---
 
-## Local Setup & Quickstart
-
-### 1. Install Dependencies
-```bash
-npm install
-```
-
-### 2. Configure Provider & API Key
-Copy `.env.example` to `.env.local` and configure **either** OpenRouter Free Tier or Google Gemini Developer API (or both for automatic failover):
-
-```bash
-cp .env.example .env.local
-```
-
-### 3. Build the Hybrid Vector + BM25 Index
-When `GEMINI_API_KEY` is set, this generates 768-dimensional `gemini-embedding-001` embeddings alongside the BM25 index into `data/index/index.json`:
-```bash
-npm run build:index
-```
-*(Without `GEMINI_API_KEY`, it automatically builds the deterministic BM25 index.)*
-
-### 4. Run Tests & Development Server
-```bash
-npm run typecheck
-npm test
-npm run dev
-```
-Open `http://localhost:3000` in your browser.
-
----
-
 ## Automated Evaluation
 
 Run offline retrieval benchmarking across all 35 cases (no API key required):
@@ -147,13 +118,76 @@ Evaluated via **Cross-Family Blind A/B Pairwise Judge** (`nvidia/nemotron-3.5-su
 
 ---
 
-## Deploying to Netlify
+## Repository Structure
 
-This repository includes `netlify.toml` (`@netlify/plugin-nextjs` + `SECRETS_SCAN_OMIT_KEYS` for public model names) and `next.config.ts` (`outputFileTracingIncludes` for `data/index/**/*`, `data/persona/**/*`, and `eval/results/**/*`).
+```text
+.
+├── data/
+│   ├── corpus/
+│   │   └── lky_corpus.json              # 60 curated historical LKY primary-source records (1959–2013)
+│   ├── index/
+│   │   └── index.json                   # 65 structure-aware chunks with 768d embeddings + BM25 IDF index
+│   └── persona/
+│       └── lky_persona_library.json     # Voice principles, 8 mental models, and 6 topic playbooks
+├── docs/
+│   └── SUBMISSION_NOTES.md              # Section 3 assessment write-up & verified benchmark transcripts
+├── eval/
+│   ├── golden_dataset.json              # Track I Dev Set (15 corpus-aligned test cases)
+│   ├── held_out_dataset.json            # Track I Held-Out Set (10 unseen paraphrased cases, no acronyms)
+│   ├── blind_external_dataset.json      # Track II Blind External Red-Team Set (10 open-world cases)
+│   ├── metrics.ts                       # Retrieval recall & Blind A/B Pairwise LLM-as-a-Judge scorers
+│   ├── report-builder.ts                # Two-track (GT vs. Blind) report & Markdown summary generator
+│   ├── run-eval.ts                      # Evaluation runner with --compare-baseline & safe --resume
+│   └── results/
+│       ├── eval_report.json             # Completed 35/35 two-track benchmark JSON served by /api/eval
+│       └── EVAL_SUMMARY.md              # Human-readable two-track evaluation summary & diagnostics
+├── scripts/
+│   └── build-index.ts                   # Offline chunking + gemini-embedding-001 + BM25 index builder
+├── src/
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── chat/route.ts            # POST /api/chat (4-Step SSE streaming + JSON mode)
+│   │   │   ├── corpus/route.ts          # GET /api/corpus (60 archival docs & 6 playbooks)
+│   │   │   ├── eval/route.ts            # GET /api/eval (serves two-track eval_report.json)
+│   │   │   └── health/route.ts          # GET /api/health (provider, index & embedding diagnostics)
+│   │   ├── globals.css                  # Archival Statesman Broadsheet design tokens & typography
+│   │   ├── layout.tsx                   # Root Next.js App Router layout & metadata
+│   │   └── page.tsx                     # Main workspace shell (Console, Corpus, Eval & Architecture)
+│   ├── components/
+│   │   ├── ChatWorkspace.tsx            # Streaming inquiry console with inline [n] citations
+│   │   ├── CitationPanel.tsx            # Expandable archival source & RRF score cards
+│   │   ├── CorpusBrowser.tsx            # 60-document corpus & persona playbook explorer
+│   │   ├── EvalArchitectureView.tsx     # 4-stage pipeline architecture & Two-Track scoreboard UI
+│   │   ├── Masthead.tsx                 # Editorial header & tab navigation
+│   │   ├── PipelineLedger.tsx           # Live 4-step trace, token usage & Quality Gate audit ledger
+│   │   └── SidebarDossier.tsx           # Provider selector, 4-Step Critic toggle & curated prompts
+│   └── lib/
+│       ├── ingestion/
+│       │   ├── chunker.ts               # Structure-aware contextual paragraph/sentence chunker
+│       │   └── schema.ts                # Zod schemas for corpus documents & indexed chunks
+│       ├── prompts/
+│       │   ├── lkyPersona.ts            # Prompt builders for Planner, Synthesizer & Critic Quality Gate
+│       │   └── persona-library.ts       # Loader & formatter for LKY persona & topic playbooks
+│       ├── rag/
+│       │   ├── bm25.ts                  # Pure TypeScript BM25 tokenizer, IDF & lexical scorer
+│       │   ├── citations.ts             # Deterministic inline [n] citation & AI-ism validator
+│       │   ├── engine.ts                # Public askLKY() & askLKYBaseline() entrypoints
+│       │   ├── pipeline-schemas.ts      # Zod schemas & SSE event types for the 4-step pipeline
+│       │   ├── pipeline.ts              # 4-step orchestrator + 1x Best-of-Two Quality Gate loop
+│       │   └── retriever.ts             # Batched embedding + RRF (Dense + BM25) hybrid retriever
+│       ├── config.ts                    # Environment & tiered model config (Gemini / OpenRouter)
+│       ├── gemini.ts                    # @google/genai client, structured JSON & error classification
+│       ├── llm-factory.ts               # Dual-provider factory + FailoverLlmClient (OpenRouter -> Gemini)
+│       ├── openrouter.ts                # OpenRouter chat completions client for :free & Critic models
+│       └── types.ts                     # Shared TypeScript interfaces for chat, corpus & telemetry
+├── tests/
+│   └── rag-pipeline.test.ts             # 22 Vitest unit tests (RAG, Critic, anti-leakage & two-track eval)
+├── DESIGN.md                            # Two-layer pretty-ui editorial design specification
+├── netlify.toml                         # Netlify Next.js plugin, esbuild bundler & secrets scan config
+├── next.config.ts                       # outputFileTracingIncludes for index, persona & eval files
+├── package.json                         # NPM scripts (dev, build, typecheck, test, eval:*)
+├── tailwind.config.ts                   # Custom broadsheet palette & font family utilities
+├── tsconfig.json                        # Strict TypeScript compiler configuration
+└── vitest.config.ts                     # Vitest test runner configuration
+```
 
-1. Push to GitHub repository `https://github.com/RidhoIrhamna/ai-assesment3-lee-kuan-yew-chatbot-99group`.
-2. Connect the repository in **Netlify** → **Add new site** → **Import an existing project**.
-3. Set environment variables in **Site configuration → Environment variables**:
-   - `LLM_PROVIDER` (`auto`, `openrouter`, or `gemini`)
-   - `OPENROUTER_API_KEY` and/or `GEMINI_API_KEY`
-4. Deploy — Netlify runs `npm run build` automatically and serves the live public demo with zero login required.
